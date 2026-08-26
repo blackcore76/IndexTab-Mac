@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+
+# 빌드 산출물 (build.sh로 재생성)
+build/
+
+# 윈도우 포팅 문서는 별도 저장소(IndexTab-Win)에서 관리
+WINDOWS_PORT_HANDOFF.md
