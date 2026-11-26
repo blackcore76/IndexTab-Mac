@@ -27,7 +27,7 @@ if [ -f "Resources/NotoSansDisplay-OFL.txt" ]; then
     cp Resources/NotoSansDisplay-OFL.txt "${CONTENTS}/Resources/"
 fi
 
-SOURCES="Sources/main.swift Sources/AppDelegate.swift Sources/WindowTracker.swift Sources/IndexBar.swift Sources/WindowActivator.swift Sources/Settings.swift Sources/PrivateAPIs.swift"
+SOURCES="Sources/main.swift Sources/AppDelegate.swift Sources/WindowTracker.swift Sources/IndexBar.swift Sources/WindowActivator.swift Sources/Settings.swift Sources/PrivateAPIs.swift Sources/WindowMover.swift Sources/Log.swift Sources/SettingsWindow.swift Sources/EdgeBump.swift"
 
 # Apple Silicon (arm64) slice
 swiftc \

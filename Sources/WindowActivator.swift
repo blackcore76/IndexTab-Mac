@@ -21,32 +21,20 @@ enum WindowActivator {
             return
         }
 
-        let axApp = AXUIElementCreateApplication(pid)
+        // 1) ★ SLPS 단독 — 프론트 프로세스 설정 + 이 창 하나만 raise.
+        //    windowID만 있으면 되고 AX가 필요 없다. Chromium(크롬/브레이브/PWA)처럼
+        //    AX 창 목록을 표준대로 안 내주는 앱도 이 경로로 앞으로 꺼낼 수 있다.
+        //    activate()를 안 부르므로 옆 모니터 같은 앱 창은 그대로 뒤에 있음.
+        _ = PrivateAPI.raiseWindow(pid: pid, windowID: windowID)
 
-        // AX 창 목록에서 CGWindowID와 매칭되는 창 찾기
-        var windowsRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
-              let axWindows = windowsRef as? [AXUIElement] else { return }
+        // 2) AX 창을 찾을 수 있으면 추가로 내부 z-order/포커스 확정.
+        //    Chromium 등 AX 미노출 앱은 여기서 매칭 실패해도 위 SLPS로 이미 올라왔으므로 그냥 스킵.
+        guard let win = AXWindowLookup.find(pid: pid, windowID: windowID) else { return }
 
-        var target: AXUIElement?
-        for axWin in axWindows {
-            if axWindowID(axWin) == windowID {
-                target = axWin
-                break
-            }
-        }
-        // 매칭 실패 시 조용히 종료 (엉뚱한 창 raise 방지)
-        guard let win = target else { return }
-
-        // 최소화 상태면 복원
         if isMinimized(win) {
             AXUIElementSetAttributeValue(win, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            _ = PrivateAPI.raiseWindow(pid: pid, windowID: windowID)   // 복원 후 다시 앞으로
         }
-
-        // 1) ★ SLPS 단독 — 프론트 프로세스 설정 + 이 창 하나만 raise.
-        //    activate()를 안 부르므로 옆 모니터 같은 앱 창은 그대로 뒤에 있음.
-        PrivateAPI.raiseWindow(pid: pid, windowID: windowID)
-        // 2) AX 레벨 raise (앱 내부 z-order 확정) + 키보드 포커스 지정
         AXUIElementPerformAction(win, kAXRaiseAction as CFString)
         AXUIElementSetAttributeValue(win, kAXMainAttribute as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(win, kAXFocusedAttribute as CFString, kCFBooleanTrue)
@@ -73,6 +61,34 @@ enum WindowActivator {
         guard AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &ref) == .success,
               let value = ref as? Bool else { return false }
         return value
+    }
+}
+
+// windowID에 해당하는 AX 창 찾기. 1순위 _AXUIElementGetWindow 매칭,
+// 실패하면(크롬 등) CG 창 제목과 AX 제목("제목 - Chrome")으로 매칭.
+enum AXWindowLookup {
+    static func find(pid: pid_t, windowID: CGWindowID) -> AXUIElement? {
+        let axApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(axApp, 0.3)
+        var ref: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &ref) == .success,
+              let wins = ref as? [AXUIElement] else { return nil }
+        for w in wins {
+            var wid: CGWindowID = 0
+            if _AXUIElementGetWindow(w, &wid) == .success, wid == windowID { return w }
+        }
+        guard let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]])?.first,
+              let name = info[kCGWindowName as String] as? String, !name.isEmpty else { return nil }
+        return wins.first { w in
+            let t = title(w)
+            return t == name || t.hasPrefix(name + " - ")
+        }
+    }
+
+    static func title(_ w: AXUIElement) -> String {
+        var t: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(w, kAXTitleAttribute as CFString, &t) == .success else { return "" }
+        return t as? String ?? ""
     }
 }
 
